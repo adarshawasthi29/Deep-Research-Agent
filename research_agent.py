@@ -1,5 +1,6 @@
 from __future__ import annotations
 import asyncio
+from multiprocessing import process
 from typing import List, Optional
 from dataclasses import dataclass
 
@@ -43,7 +44,7 @@ class ResearchDeps:
 
 # --- Tools ---
 
-async def search_tool(query: str, max_results: int = 5) -> List[dict]:
+async def search_tool(query: str, max_results: int = 2) -> List[dict]:
     """
     Search DuckDuckGo for the given query.
     Returns a list of dictionaries with 'title', 'href', 'body'.
@@ -61,7 +62,7 @@ async def search_tool(query: str, max_results: int = 5) -> List[dict]:
         print(f"Search error: {e}")
     return results
 
-async def fetch_page_tool(ctx: RunContext[ResearchDeps], url: str) -> str:
+async def fetch_page_tool(ctx: RunContext[ResearchDeps],url: str) -> str:
     """
     Fetch the content of a URL and return a simplified text representation.
     """
@@ -109,36 +110,85 @@ plan_agent = Agent(
     output_type=List[ResearchAngle]
 )
 
+# 3. Research Worker AGent
+# Thsi agent will take a specific angle , perform searcher (using tools) and summarise findings.
+research_worker_agent = Agent(
+    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
+    deps_type = ResearchDeps,
+    system_prompt='You are a senior researcher. Your goal is to investigate a specific research angle deeply. '
+                  '1. Use the `search_tool` to find relevant information. '
+                  '2. Use the `fetch_page_tool` to read promising pages if the snippets are not enough. '
+                  '3. Synthesize the findings into a concise section with citations. '
+                  'Prefer primary sources for financials.',
+    output_type=ResearchSection
+)
+@research_worker_agent.tool
+async def search(ctx:RunContext[ResearchDeps],query:str)->List[dict]:
+    """Search the web for information"""
+    return await search_tool(query)
+
+@research_worker_agent.tool
+async def fetch_page(ctx: RunContext[ResearchDeps],url:str)->str:
+    """Fetch and extract text from a URL"""
+    return await fetch_page_tool(ctx,url)
+
+
+# --- Orchestration ---
+
 async def deep_research(user_input :str):
 
-    classify_Result =  await classify_agent.run(
-        f"Classify this input :  '{user_input}'"
-    )
-    Classification = classify_Result.output
-    types = Classification.is_ticker
-    subject = Classification.subject
-    context = Classification.context
+    """
+    Main Entry point for the Deep Research Agent.
+    Yeilds status updates (Strings) and finally the Research REport
+    """
+    async with httpx.AsyncClient() as client:
+        deps = ResearchDeps(client=client)
 
-    print(Classification)
-    print(types)
-    print(subject)
-    print(context)
+        # yield "Analyzing request..."
+        classify_Result =  await classify_agent.run(
+            f"Classify this input :  '{user_input}'"
+        )
+        Classification = classify_Result.output
+        types = Classification.is_ticker
+        subject = Classification.subject
+        context = Classification.context
 
-    # Step 2: Initial Discovery
-    # yield "ðŸŒ Performing initial discovery search..."
-    initial_search_results = await search_tool(f"{subject} {context} overview", max_results=3)
-    initial_context = "\n".join([f"- {r['title']}: {r['body']}" for r in initial_search_results])
+        print(Classification)
+        print(types)
+        print(subject)
+        print(context)
 
-    print(initial_context)
-    
-    # Step 3: Planning
-    # yield "ðŸ“‹ Planning research strategy..."
-    plan_res = await plan_agent.run(
-        f"Topic: {subject}\nContext: {context}\nInitial Search Context:\n{initial_context}"
-    )
-    angles = plan_res.output
+        # Step 2: Initial Discovery
+        # yield "Performing initial discovery search..."
+        initial_search_results = await search_tool(f"{subject} {context} overview", max_results=3)
+        initial_context = "\n".join([f"- {r['title']}: {r['body']}" for r in initial_search_results])
 
-    print(angles)
+        print(initial_context)
+        
+        # Step 3: Planning
+        # yield "Planning research strategy..."
+        plan_res = await plan_agent.run(
+            f"Topic: {subject}\nContext: {context}\nInitial Search Context:\n{initial_context}"
+        )
+        angles = plan_res.output
+
+        print(angles)
+
+        # Step 4 : Parallel Deep Dive
+        # yield f"Starting deep dive into {len(angles)} research angles..."
+
+        async def process_angle(angle:ResearchAngle) -> ResearchSection:
+            # we run the research worker for each angle
+            # The worker has access to tools to search and fetch
+            prompt = f"Investigate the angle: '{angle.title}'. \n Description: {angle.description}\nKeywords: {', '.join(angle.keywords)}\nSubject: {subject}"
+            result = await research_worker_agent.run(prompt,deps=deps)
+            return result.output
+        
+        # Run all angles in parallel
+        # We use asyncio.gater to run them concurrently
+        sections = await asyncio.gather(*[process_angle(angle) for angle in angles])
+
+        print("\nsections ", sections)
 
 
 if __name__ == "__main__":
