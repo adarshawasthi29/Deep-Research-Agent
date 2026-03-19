@@ -101,6 +101,14 @@ classify_agent = Agent(
     output_type=ClassificationResult
 )
 
+# 2. Planning Agent
+plan_agent = Agent(
+    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
+    system_prompt='You are a research planner. Given a topic and initial search context, generate 3-4 distinct research angles (keywords) to investigate. '
+                  'Ensure they are non-overlapping and cover key aspects (SWOT, Financials, Competitors, etc. for stocks; Key trends, History, Pros/Cons for general topics).',
+    output_type=List[ResearchAngle]
+)
+
 async def deep_research(user_input :str):
 
     classify_Result =  await classify_agent.run(
@@ -115,6 +123,22 @@ async def deep_research(user_input :str):
     print(types)
     print(subject)
     print(context)
+
+    # Step 2: Initial Discovery
+    # yield "ðŸŒ Performing initial discovery search..."
+    initial_search_results = await search_tool(f"{subject} {context} overview", max_results=3)
+    initial_context = "\n".join([f"- {r['title']}: {r['body']}" for r in initial_search_results])
+
+    print(initial_context)
+    
+    # Step 3: Planning
+    # yield "ðŸ“‹ Planning research strategy..."
+    plan_res = await plan_agent.run(
+        f"Topic: {subject}\nContext: {context}\nInitial Search Context:\n{initial_context}"
+    )
+    angles = plan_res.output
+
+    print(angles)
 
 
 if __name__ == "__main__":
