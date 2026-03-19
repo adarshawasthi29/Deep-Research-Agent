@@ -132,6 +132,15 @@ async def fetch_page(ctx: RunContext[ResearchDeps],url:str)->str:
     """Fetch and extract text from a URL"""
     return await fetch_page_tool(ctx,url)
 
+# 4. Writer Agent
+writer_agent = Agent(
+    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
+    system_prompt='You are a professional report writer. Compile the provided research sections into a comprehensive, well-structured Markdown report. '
+                  'Includes an Executive Summary, the main Sections, Risks, and What to Watch. '
+                  'Ensure citations are preserved.',
+    output_type=ResearchReport
+)
+
 
 # --- Orchestration ---
 
@@ -144,7 +153,7 @@ async def deep_research(user_input :str):
     async with httpx.AsyncClient() as client:
         deps = ResearchDeps(client=client)
 
-        # yield "Analyzing request..."
+        yield "Analyzing request..."
         classify_Result =  await classify_agent.run(
             f"Classify this input :  '{user_input}'"
         )
@@ -153,17 +162,17 @@ async def deep_research(user_input :str):
         subject = Classification.subject
         context = Classification.context
 
-        print(Classification)
-        print(types)
-        print(subject)
-        print(context)
+        # print(Classification)
+        # print(types)
+        # print(subject)
+        # print(context)
 
         # Step 2: Initial Discovery
-        # yield "Performing initial discovery search..."
+        yield "Performing initial discovery search..."
         initial_search_results = await search_tool(f"{subject} {context} overview", max_results=3)
         initial_context = "\n".join([f"- {r['title']}: {r['body']}" for r in initial_search_results])
 
-        print(initial_context)
+        # print(initial_context)
         
         # Step 3: Planning
         # yield "Planning research strategy..."
@@ -175,7 +184,7 @@ async def deep_research(user_input :str):
         print(angles)
 
         # Step 4 : Parallel Deep Dive
-        # yield f"Starting deep dive into {len(angles)} research angles..."
+        yield f"Starting deep dive into {len(angles)} research angles..."
 
         async def process_angle(angle:ResearchAngle) -> ResearchSection:
             # we run the research worker for each angle
@@ -188,9 +197,20 @@ async def deep_research(user_input :str):
         # We use asyncio.gater to run them concurrently
         sections = await asyncio.gather(*[process_angle(angle) for angle in angles])
 
-        print("\nsections ", sections)
+        # print("\nsections ", sections)
+
+        # Step 5: Synthesis
+        yield "Writing final report..."
+        synthesis_prompt = f"Subject: {subject}\n\n"
+        for section in sections:
+            synthesis_prompt += f"## {section.title}\n{section.content}\nSources: {', '.join(section.sources)}\n\n"
+            
+        final_report_res = await writer_agent.run(synthesis_prompt)
+        report = final_report_res.output
+        
+        yield report
 
 
-if __name__ == "__main__":
-    user_input = "give me deep research on Iran vs Israel war"
-    asyncio.run(deep_research(user_input))
+# if __name__ == "__main__":
+#     user_input = "give me deep research on Iran vs Israel war"
+#     asyncio.run(deep_research(user_input))
