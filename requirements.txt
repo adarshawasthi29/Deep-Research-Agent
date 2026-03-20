@@ -3,5 +3,6 @@ gradio>=5.9.0
 python-dotenv
 ddgs
 pydantic-ai-slim[openrouter]
+pydantic-ai-slim[groq]
 beautifulsoup4
 httpx

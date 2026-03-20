@@ -44,7 +44,7 @@ class ResearchDeps:
 
 # --- Tools ---
 
-async def search_tool(query: str, max_results: int = 2) -> List[dict]:
+async def search_tool(query: str, max_results: int = 3) -> List[dict]:
     """
     Search DuckDuckGo for the given query.
     Returns a list of dictionaries with 'title', 'href', 'body'.
@@ -95,33 +95,40 @@ async def fetch_page_tool(ctx: RunContext[ResearchDeps],url: str) -> str:
 
 # 1. Classification Agent
 classify_agent = Agent(
-    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
+    'groq:meta-llama/llama-4-scout-17b-16e-instruct',
     system_prompt ='You are a classifier. Determine if the user input is a specific stock ticker (like NVDA, AAPL, TSLA) or a general research query. '
                   'If it is a ticker, return the company name and industry context. '
-                  'If it is a general query, clarify the main topic.',
+                  'If it is a general query, clarify the main topic.'
+                  'Give output strictly according to output format',
     output_type=ClassificationResult
 )
 
 # 2. Planning Agent
 plan_agent = Agent(
-    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
-    system_prompt='You are a research planner. Given a topic and initial search context, generate 3-4 distinct research angles (keywords) to investigate. '
-                  'Ensure they are non-overlapping and cover key aspects (SWOT, Financials, Competitors, etc. for stocks; Key trends, History, Pros/Cons for general topics).',
+    'groq:meta-llama/llama-4-scout-17b-16e-instruct',
+    system_prompt='You are a research planner. Given a topic and initial search context, generate 3 distinct research angles (keywords) to investigate. '
+                  'Ensure they are non-overlapping and cover key aspects (SWOT, Financials, Competitors, etc. for stocks; Key trends, History, Pros/Cons for general topics).'
+                  'Give output strictly according to output format',
     output_type=List[ResearchAngle]
 )
 
 # 3. Research Worker AGent
 # Thsi agent will take a specific angle , perform searcher (using tools) and summarise findings.
+# --- Update your Agent Definition ---
 research_worker_agent = Agent(
-    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
-    deps_type = ResearchDeps,
-    system_prompt='You are a senior researcher. Your goal is to investigate a specific research angle deeply. '
-                  '1. Use the `search_tool` to find relevant information. '
-                  '2. Use the `fetch_page_tool` to read promising pages if the snippets are not enough. '
-                  '3. Synthesize the findings into a concise section with citations. '
-                  'Prefer primary sources for financials.',
+    'groq:meta-llama/llama-4-scout-17b-16e-instruct',
+    deps_type=ResearchDeps,
+    retries=3,
+    system_prompt=(
+        'You are a senior researcher. Your goal is to investigate a specific research angle deeply.\n'
+        '1. Use the `search` tool to find relevant information.\n'
+        '2. Use the `fetch_page` tool to read promising pages.\n'
+        '3. Synthesize the findings into a concise section with citations.\n'
+        'Provide your final response as a clear, structured summary with  title: str , content: str (min. 7-10 lines), sources: List[str] = Field(description="List of source URLs used") matching the required output format.'
+    ),
     output_type=ResearchSection
 )
+
 @research_worker_agent.tool
 async def search(ctx:RunContext[ResearchDeps],query:str)->List[dict]:
     """Search the web for information"""
@@ -134,10 +141,11 @@ async def fetch_page(ctx: RunContext[ResearchDeps],url:str)->str:
 
 # 4. Writer Agent
 writer_agent = Agent(
-    'openrouter:google/gemini-2.5-flash-lite-preview-09-2025',
+    'groq:meta-llama/llama-4-scout-17b-16e-instruct',
     system_prompt='You are a professional report writer. Compile the provided research sections into a comprehensive, well-structured Markdown report. '
-                  'Includes an Executive Summary, the main Sections, Risks, and What to Watch. '
-                  'Ensure citations are preserved.',
+                  'Includes an Executive Summary of around 5-6 lines (minimum), the main Sections, Risks, and What to Watch. '
+                  'Ensure citations are preserved.'
+                  'Give output strictly according to output format',
     output_type=ResearchReport
 )
 
@@ -169,7 +177,7 @@ async def deep_research(user_input :str):
 
         # Step 2: Initial Discovery
         yield "Performing initial discovery search..."
-        initial_search_results = await search_tool(f"{subject} {context} overview", max_results=3)
+        initial_search_results = await search_tool(f"{subject} {context} overview", max_results=2)
         initial_context = "\n".join([f"- {r['title']}: {r['body']}" for r in initial_search_results])
 
         # print(initial_context)
