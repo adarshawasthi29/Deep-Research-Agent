@@ -4,5 +4,8 @@ python-dotenv
 ddgs
 pydantic-ai-slim[openrouter]
 pydantic-ai-slim[groq]
+pydantic-ai-slim[anthropic]
+pydantic-ai-slim[openai]
+pydantic-ai-slim[google]
 beautifulsoup4
 httpx

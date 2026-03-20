@@ -1,6 +1,6 @@
 # In AI Deep Research Agent
 
-This project implements a sophisticated **Deep Research Agent** using [Pydantic AI](https://github.com/pydantic/pydantic-ai), Gradio, and Gemini's latest models.
+This project implements a sophisticated **Deep Research Agent** using [Pydantic AI](https://github.com/pydantic/pydantic-ai), Gradio, and latest large language models.
 
 Unlike simple chatbots, this agent functions as an autonomous research team. It orchestrates multiple specialized AI agents to plan, research, and synthesize detailed reports on any stock ticker or general topic.
 
@@ -31,8 +31,13 @@ The system follows a multi-step workflow defined in `research_agent.py`:
 ## Prerequisites
 
 - Python 3.9+
-- OpenRouter Key (With free we have limited accessibility)
+- Pydantic package
+- API key of llms models supported by pydantic like (openai, Anthropic, Google, Groq, OpenRouter and many more). you can visit the [pydantic website](https://ai.pydantic.dev/models/overview/) for more info and download the same connectivity module from pydantic pydantic-ai-slim[name]
 
+
+## Disclaimer
+- Use this tool only for deep research or complexer topics for which it is optimized. Searching smaller keywords and terms might take time.
+- As I am using free API keys in this project it can cause usage limit so in case of error try after some time.
 ## Setup
 
 1.  **Clone the repository**:
@@ -57,9 +62,11 @@ The system follows a multi-step workflow defined in `research_agent.py`:
 
 4.  **Configure Environment Variables**:
     - Create a `.env` file in the root directory.
-    - Add your OpenAI API key:
+    - Add your API key:
       ```env
       OPENAI_API_KEY=sk-...
+      GEMINI_API_KEY=AI...
+      GROQ_API_KEY=gsk_...
       ```
 
 ## Usage
